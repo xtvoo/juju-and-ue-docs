@@ -1,0 +1,916 @@
+# Scripting Documentation
+
+Here you can find all you need to start creating juju scripts!
+
+# Necessities
+
+## Loading and Unloading
+
+Your script content is read, loadstringed, and then put into a thread when loaded. When your script is unloaded the thread is closed and the **on\_unload** signal is called.
+
+The **on\_unload** signal gives script creators the ability to clean up any Drawing objects, Instances, etc. Menu elements are automatically cleaned up when your script is unloaded. Connections are also unloaded assuming you use juju's **create\_connection**.
+
+## Juju Environment
+
+You can access Juju's environment incredibly easily, as it is a global table.
+
+```lua
+print(juju) -- table: 0x982aa7714f759959
+```
+
+
+# Example Script
+
+{% code lineNumbers="true" %}
+
+```lua
+local juju = juju -- This is not neccessary.
+    local create_connection = juju["create_connection"]
+    local create_notification = juju["create_notification"]
+local players_service = cloneref(game:GetService("Players"))
+local player_image_data = base64_decode("")
+    
+local do_join_notification = function(player)
+    create_notification(player["Name"].." has joined the server!", 2)
+end
+
+local do_leave_notification = function(player)
+    create_notification(player["Name"].." has left the server!", 2)
+end
+
+-- >> ui toggle
+
+local example_toggle = juju["create_element"]({
+    ["name"] = "player join logs"
+}, {
+    ["toggle"] = {
+        flag = "example",
+        default = false
+    }
+})
+
+-- >> core
+
+local example_connection2 = nil
+local example_connection = nil
+
+create_connection(example_toggle["on_toggle_change"], function(bool)
+    if example_connection then
+        example_connection:Disconnect()
+        example_connection = nil
+    end
+    
+    if example_connection2 then
+        example_connection2:Disconnect()
+        example_connection2 = nil
+    end
+
+    if bool then
+        example_connection = create_connection(players_service["PlayerAdded"], do_join_notification)
+        example_connection2 = create_connection(players_service["PlayerRemoving"], do_leave_notification)
+    end
+end)
+
+-- >> clean up
+
+juju["on_unload"](function()
+    print("bye bye :(")
+    -- Notice we don't need to disconnect our connections above since we 
+    -- used juju's built in create_connection function!
+end)
+```
+
+{% endcode %}
+
+# Example Script 2
+
+{% code overflow="wrap" lineNumbers="true" %}
+
+```lua
+-- >> variables
+
+local juju = juju
+    local get_flag = juju["get_flag"]
+local delay = task["delay"]
+
+-- >> core
+
+local twod_hit_marker = juju["find_element"]("2d hit marker", "color")
+local threed_hit_marker = juju["find_element"]("3d hit marker", "color")
+
+
+local set_old = function(d2, d3)
+    twod_hit_marker:set_colorpicker(d2)
+    threed_hit_marker:set_colorpicker(d3)
+end
+
+local hit_callback = function(player, part)
+    if part["Name"] == "Head" then
+        local color = get_flag("hit_marker_headshot_color")
+        local old_d2_color = get_flag("d2_hit_marker_color")
+        local old_d3_color = get_flag("d3_hit_marker_color")
+        twod_hit_marker:set_colorpicker(color)
+        threed_hit_marker:set_colorpicker(color)
+        delay(0, set_old, old_d2_color, old_d3_color) -- >> restore flags asap
+    end
+end
+
+juju["create_element"]({
+    ["name"] = "hit marker headshot color"
+}, {
+    ["colorpicker"] = {
+        ["color_flag"] = "hit_marker_headshot_color",
+        ["default_color"] = Color3.fromRGB(0,255,0),
+        ["transparency_flag"] = "hit_marker_headshot_transparency",
+        ["default_transparency"] = 0
+    }
+})
+
+local signal = juju["get_signal"]("on_local_bullet_confirmed")
+local callbacks = signal["callbacks"]
+
+-- >> insert it as the first one so we can set the fflag before the hitmarker runs
+
+for i = #callbacks, 1, -1 do
+    callbacks[i + 1] = callbacks[i]
+end
+callbacks[1] = hit_callback
+
+-- >> clean up 
+
+juju["on_unload"](function()
+    -- >> remove callback and restore old table positions
+    for i = 1, #callbacks - 1 do
+        callbacks[i] = callbacks[i + 1] 
+    end
+    callbacks[#callbacks] = nil
+end)
+
+-- >> loaded 
+
+juju["create_notification"]("loaded hitmarker head color lua by xander", 1)
+```
+
+{% endcode %}
+
+
+# Example Script 3
+
+{% code overflow="wrap" lineNumbers="true" %}
+
+```lua
+-- >> variables
+
+local juju = juju
+    local create_connection = juju["create_connection"]
+    local is_purchasing = juju["is_purchasing"]
+    local purchase_item = juju["purchase_item"]
+local players_service = cloneref(game:GetService("Players"))
+    local local_player = players_service["LocalPlayer"]
+    local local_character = local_player["Character"]
+    local local_hrp = local_character and local_character:FindFirstChild("HumanoidRootPart") or nil
+
+local on_local_character_loaded = juju["get_signal"]("on_local_character_loaded")
+local find_first_child = workspace["FindFirstChild"]
+local wait_for_child = workspace["WaitForChild"]
+local heartbeat = cloneref(game:GetService("RunService"))["Heartbeat"]
+
+-- >> get data 
+
+local data_folder = wait_for_child(local_player, "DataFolder", 9e9)
+    local information_folder = wait_for_child(data_folder, "Information", 9e9)
+    local muscle_information = wait_for_child(information_folder, "MuscleInformation", 1) or {["Value"] = -150}
+    
+if not muscle_information then
+    local connection = nil; connection = create_connection(information_folder["ChildAdded"], function(child)
+        if child["Name"] == "MuscleInformation" then
+            muscle_information = child
+            connection:Disconnect()
+        end
+    end)
+end
+
+-- >> ui toggle
+
+local toggle = juju["create_element"]({
+    ["name"] = "auto skinny"
+}, {
+    ["toggle"] = {
+        flag = "auto_skinny",
+        default = false
+    }
+})
+
+-- >> core
+
+local character_added_connection = nil
+local auto_skinny_connection = nil
+
+local update_character_information = function()
+    local_character = local_player["Character"]
+    local_hrp = wait_for_child(local_character, "HumanoidRootPart", 9e9)
+end
+
+local do_auto_skinny = function()
+    if not local_character or not local_hrp then
+        return
+    end
+
+    local lettuce = find_first_child(local_player["Backpack"], "[Lettuce]") -- > not setting up caching for an example script f off
+
+    if lettuce then
+        lettuce["Parent"] = local_character
+        lettuce:Activate()
+        return
+    end
+
+    if tonumber(muscle_information["Value"]) > -15000 and not is_purchasing() then
+        purchase_item("lettuce")
+    end
+end
+
+create_connection(toggle["on_toggle_change"], function(value)
+    if character_added_connection then
+        character_added_connection:Disconnect()
+        character_added_connection = nil
+    end
+
+    if auto_skinny_connection then
+        auto_skinny_connection:Disconnect()
+        auto_skinny_connection = nil
+    end
+    
+    if value then
+        character_added_connection = create_connection(on_local_character_loaded, update_character_information)
+        auto_skinny_connection = create_connection(heartbeat, do_auto_skinny)
+    end
+end)
+
+-- >> clean up
+
+juju["on_unload"](function()
+
+end)
+```
+
+{% endcode %}
+
+
+# Elements
+
+## Creating a Tab
+
+To start adding your own elements, you must create a tab using **juju.create\_tab**; shown below.
+
+```lua
+juju.create_tab(name: String)
+```
+
+| Argument | Type   | Description                                                                |
+| -------- | ------ | -------------------------------------------------------------------------- |
+| name     | String | The tab's name, providing no name will default it to the addon's file name |
+
+## Creating Sections
+
+To create a section, you must create a section using **juju.create\_section**; this will error if a tab is not created beforehand.
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.create_section(name: String, size: Number, side: Number, offset: Number)
+</strong></code></pre>
+
+| Argument | Type   | Description                                                            |
+| -------- | ------ | ---------------------------------------------------------------------- |
+| name     | String | The section's name                                                     |
+| side     | Number | The side the section will be placed on in the tab, 1 = left, 2 = light |
+| size     | Number | The vertical size of the section (0.1-1)                               |
+| offset   | Number | The vertical offset of the section (0-0.9)                             |
+
+## Creating Elements
+
+To create a section, you must create a section using **juju.create\_element**.
+
+When using **juju.create\_element** there is an argument labeled **types.** Below is a fully working addon example of how to properly set up this argument.
+
+```lua
+juju.create_tab()
+juju.create_section("example_section", 1, 1, 0)
+
+juju["create_element"]("example_section", {
+    ["name"] = "example colorpicker"
+}, {
+    ["colorpicker"] = {
+        ["color_flag"] = "example_color",
+        ["default_color"] = Color3.fromRGB(0,255,0),
+        ["transparency_flag"] = "example_transparency",
+        ["default_transparency"] = 0
+    }
+})
+```
+
+
+# Element Properties
+
+Each type of element has unique properties that you can assign them when creating; and this page lists them all.
+
+## Toggle
+
+| Argument | Type    | Description                           |
+| -------- | ------- | ------------------------------------- |
+| default  | Boolean | The default state of the toggle       |
+| flag     | String  | The flag assigned to the toggle value |
+
+## Slider
+
+| Argument  | Type   | Description                                                                  |
+| --------- | ------ | ---------------------------------------------------------------------------- |
+| min\_text | String | The text the slider displays when the slider's value is the lowest possible  |
+| max\_text | String | The text the slider displays when the slider's value is maxxed out           |
+| decimals  | Number | The decimal amount used in slider value (1 = first decimal place, and so on) |
+| default   | Number | The default value of the slider                                              |
+| prefix    | String | The text that shows before the value in the menu                             |
+| suffix    | String | The text that shows after the value in the menu                              |
+| flag      | String | The flag assigned to the slider value                                        |
+| min       | Number | The minimum value allowed to set the slider to                               |
+| max       | Number | The maximum value allowed to set the slider to                               |
+
+## Dropdown
+
+| Argument      | Type    | Description                                        |
+| ------------- | ------- | -------------------------------------------------- |
+| default       | Table   | The default options to be selected                 |
+| options       | Table   | The options available in the dropdown              |
+| requires\_one | Boolean | Whether or not the dropdown selection can be none  |
+| multi         | Boolean | Whether or not multiple options can be selected    |
+| flag          | String  | The flag assigned to the dropdown selected options |
+
+### Colorpicker
+
+| Argument              | Type   | Description                                 |
+| --------------------- | ------ | ------------------------------------------- |
+| default\_transparency | Number | The default transparency of the colorpicker |
+| transparency\_flag    | String | The flag assigned to the transparency value |
+| default\_color        | Color3 | The default color of the colorpicker        |
+| color\_flag           | String | The flag assigned to the color value        |
+
+### Textbox
+
+| Argument | Type   | Description                            |
+| -------- | ------ | -------------------------------------- |
+| default  | String | The default value of the textbox       |
+| flag     | String | The flag assigned to the textbox value |
+
+### Button
+
+| Argument     | Type    | Description                                                                                                              |
+| ------------ | ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| confirmation | Boolean | Whether or not the button must be clicked twice (confirmed) to activate, like seen with the load and save config buttons |
+
+
+# Element API
+
+Each signal is fired when a new value is set to an element, some may not if the second argument to the setting function is **true**.
+
+```lua
+element:create_settings()
+```
+
+| Returns        | Type  | Description                                                                                                                                                                                                           |
+| -------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| section (copy) | Table | This creates a fake section openable by the cog icon next to your element label. This fake section's create\_element function has identical functionality to juju.create\_element, just without the section name arg. |
+
+```lua
+element:set_visible(visible: Boolean)
+```
+
+<table><thead><tr><th>Returns</th><th>Description</th><th data-hidden>Type</th></tr></thead><tbody><tr><td>None</td><td>N/A</td><td>Function</td></tr></tbody></table>
+
+## Toggle
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden>Return Type</th></tr></thead><tbody><tr><td>on_toggle_change</td><td>This signal is fired the first argument being the new value of the toggle</td><td>Connection</td></tr></tbody></table>
+
+| Function    | Return Type | Description                                 |
+| ----------- | ----------- | ------------------------------------------- |
+| set\_toggle | None        | Sets the toggle state to the first argument |
+
+```lua
+local void_hide = juju["find_element"]("hvh", "void hide")
+
+local connection = juju["create_connection"](void_hide["on_toggle_change"], function(bool)
+    print(bool) -- will print true after it is set below, unless void hide-
+    -- is already on in which case this signal will not fire
+end)
+
+void_hide:set_toggle(true)
+```
+
+## Slider
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden>Return Type</th></tr></thead><tbody><tr><td>on_slider_change</td><td>This signal is fired the first argument being the new value of the slider</td><td>Connection</td></tr></tbody></table>
+
+| Function    | Return Type | Description                                 |
+| ----------- | ----------- | ------------------------------------------- |
+| set\_slider | Number      | Sets the slider value to the first argument |
+
+## Dropdown
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden>Return Type</th></tr></thead><tbody><tr><td>on_dropdown_change</td><td>This signal is fired the first argument being the new value of the dropdown</td><td>Connection</td></tr></tbody></table>
+
+<table><thead><tr><th width="274">Function</th><th>Return Type</th><th>Description</th></tr></thead><tbody><tr><td>set_dropdown</td><td>None</td><td>Sets the selected dropdown options to the first argument</td></tr><tr><td>set_options</td><td>None</td><td>Sets the dropdown's available options to the first argument</td></tr></tbody></table>
+
+### Colorpicker
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden></th></tr></thead><tbody><tr><td>on_transparency_change</td><td>This signal is fired with the first argument being the new transparency of the colorpicker</td><td></td></tr><tr><td>on_color_change</td><td>This signal is fired with the first argument being the new color of the colorpicker</td><td></td></tr></tbody></table>
+
+<table><thead><tr><th width="274">Function</th><th>Return Type</th><th>Description</th></tr></thead><tbody><tr><td>set_colorpicker_transparency</td><td>None</td><td>Sets the colorpicker transparency to the first argument</td></tr><tr><td>set_colorpicker</td><td>None</td><td>Sets the colorpicker color to the first argument</td></tr></tbody></table>
+
+### Textbox
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden>Return Type</th></tr></thead><tbody><tr><td>on_textbox_change</td><td>This signal is fired with the first argument being the new value of the textbox</td><td>Connection</td></tr></tbody></table>
+
+| Function     | Return Type | Description                                  |
+| ------------ | ----------- | -------------------------------------------- |
+| set\_textbox | None        | Sets the textbox value to the first argument |
+
+### Button
+
+<table><thead><tr><th>Signal</th><th>Description</th><th data-hidden>Type</th></tr></thead><tbody><tr><td>on_clicked</td><td>This signal is fired when the button is clicked in the menu</td><td>Connection</td></tr></tbody></table>
+
+
+# Utility Signals
+
+## on\_theme\_color\_change
+
+| Return Arguments | Type   | Description                                                              |
+| ---------------- | ------ | ------------------------------------------------------------------------ |
+| color name       | String | The theme color that was changed, for example: "dark text" or "priority" |
+| color            | Color3 | The new color                                                            |
+
+
+
+# Utility Functions
+
+```lua
+juju.on_unload(callback: Function)
+```
+
+| Argument | Type     | Description                                        |
+| -------- | -------- | -------------------------------------------------- |
+| callback | Function | This function is called when the addon is unloaded |
+
+```lua
+juju.create_connection(signal: RBXScriptConnection or Table, callback: Function)
+```
+
+| Argument | Type                                      | Description                           |
+| -------- | ----------------------------------------- | ------------------------------------- |
+| signal   | RBXScriptSignal or table (custom signals) | The signal to connect the callback to |
+| callback | Function                                  | The function to connect to the signal |
+
+| Return Type                               | Description                            |
+| ----------------------------------------- | -------------------------------------- |
+| RBXScriptSignal or table (custom signals) | Signal object, can use :Disconnect etc |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.find_element(section: String, feature: String)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table</td><td>An element, like given from create_element</td></tr></tbody></table>
+
+{% hint style="info" %}
+If you are attempting to access a feature within an element's settings, use the element/feature as the parent name instead of the section. Also, this is an expensive function; it is recommended to only use this during initialization.\
+\
+Example: juju.find\_element("ragebot", "void hide")
+{% endhint %}
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_flags()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table</td><td>A table holding the names of all juju flags</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_flag(flag: String)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Any</td><td>The value of the flag given</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_flag(flag: String, value: Any)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>None</td><td>N/A</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_signals()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table</td><td>A table holding the names of all juju signals</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_signal(name: String)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table / RBXScriptSignal</td><td>The found signal</td></tr></tbody></table>
+
+{% hint style="info" %}
+This, along with some other functions may not error if the function failed to complete. If the signal does not exist, this function will not error. It is recommended you complete these sort of checks your self.
+{% endhint %}
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.create_notification(text: String, type: Number, time: Number)
+</strong></code></pre>
+
+| Argument | Type   | Description                                                             |
+| -------- | ------ | ----------------------------------------------------------------------- |
+| text     | String | The text that will be displayed over the notification                   |
+| type     | Number | The type of notification being sent, 1 = Success, 2 = Alert, 3 = Fail   |
+| time     | Number | The amount of time the notification is on screen (0.5 - 7 seconds only) |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_player_status(player: Instance (Player), status: Number)
+</strong></code></pre>
+
+| Argument | Type              | Description                                                                 |
+| -------- | ----------------- | --------------------------------------------------------------------------- |
+| player   | Instance (Player) | The player that will have their status set                                  |
+| status   | Number            | The status the player is being set as, 1 = Neutral, 2 = Friendly, 3 = Enemy |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_player_status(player: Instance(Player))
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Number</td><td>The player's current status, 1 = Neutral, 2 = Friendly, 3 = Enemy</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_active_keybinds()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table</td><td>Example return result: <strong>{["silent aim"] = true, ["prediction"] = 1948.6923814}</strong></td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_all_keybinds()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Table</td><td>Example return result:<br><strong>{["follow target"] = {Enum["KeyCode"]["V"], true}}</strong></td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.load_config(name: String)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Argument</th><th>Description</th></tr></thead><tbody><tr><td>name</td><td>The name of the config, without the extension. default.cfg -> juju.load_config("default")</td></tr></tbody></table>
+
+
+# Signals
+
+## on\_local\_character\_loaded
+
+| Return Arguments | Type           | Description |
+| ---------------- | -------------- | ----------- |
+| true             | Boolean (True) | N/A         |
+
+## on\_local\_bullet\_confirmed
+
+| Return Arguments | Type                | Description                                    |
+| ---------------- | ------------------- | ---------------------------------------------- |
+| player           | Instance (Player)   | The player the local player's shot hit         |
+| part             | Instance (BasePart) | The part the local player's shot hit           |
+| damage           | String              | The damage the local player's shot dealt       |
+| shot count       | Number              | The amount of times the local player has fired |
+| message          | String or nil       | Used for providing more ragebot data           |
+
+## on\_local\_health\_changed
+
+| Return Arguments | Type   | Description                   |
+| ---------------- | ------ | ----------------------------- |
+| health           | Number | The local player's new health |
+
+## on\_local\_armor\_changed
+
+| Return Arguments | Type   | Description                        |
+| ---------------- | ------ | ---------------------------------- |
+| armor            | Number | The local player's new armor value |
+
+## on\_player\_bullet\_fired
+
+| Return Arguments | Type            | Description                           |
+| ---------------- | --------------- | ------------------------------------- |
+| object           | Instance (Part) | The original bullet part              |
+| beam             | Instance (Beam) | The original bullet beam              |
+| hit position     | CFrame          | The CFrame at which the bullet landed |
+| is local         | Boolean (False) | The bullet is from a player           |
+
+## on\_local\_bullet\_failed
+
+| Return Arguments | Type                | Description                                      |
+| ---------------- | ------------------- | ------------------------------------------------ |
+| player           | Instance (Player)   | The player the local player's shot failed to hit |
+| part             | Instance (BasePart) | The part the local player's shot failed to hit   |
+| message          | String              | Used for providing more ragebot data             |
+| shot count       | Number              | The amount of times the local player has fired   |
+
+## on\_local\_bullet\_fired
+
+| Return Arguments | Type            | Description                           |
+| ---------------- | --------------- | ------------------------------------- |
+| object           | Instance (Part) | The original bullet part              |
+| beam             | Instance (Beam) | The original bullet beam              |
+| hit position     | CFrame          | The CFrame at which the bullet landed |
+| is local         | Boolean (True)  | The bullet is from the local player   |
+
+## on\_local\_reload
+
+| Return Arguments | Type    | Description                         |
+| ---------------- | ------- | ----------------------------------- |
+| reloading        | Boolean | The local player's reloading status |
+
+## on\_local\_knocked
+
+| Return Arguments | Type    | Description                       |
+| ---------------- | ------- | --------------------------------- |
+| knocked          | Boolean | The local player's knocked status |
+
+## on\_legitbot\_target\_changed
+
+| Return Arguments | Type          | Description             |
+| ---------------- | ------------- | ----------------------- |
+| player           | Player or nil | The new legitbot target |
+
+## on\_ragebot\_target\_changed
+
+| Return Arguments | Type          | Description            |
+| ---------------- | ------------- | ---------------------- |
+| player           | Player or nil | The new ragebot target |
+
+## on\_ragebot\_target\_added
+
+| Return Arguments | Type              | Description                                                    |
+| ---------------- | ----------------- | -------------------------------------------------------------- |
+| player           | Instance (Player) | The player that was added to the ragebot targets (player list) |
+
+## on\_ragebot\_target\_removed
+
+| Return Arguments | Type              | Description                                                        |
+| ---------------- | ----------------- | ------------------------------------------------------------------ |
+| player           | Instance (Player) | The player that was removed from the ragebot targets (player list) |
+
+## on\_bounty\_placed
+
+| Return Arguments | Type   | Description                               |
+| ---------------- | ------ | ----------------------------------------- |
+| player           | Player | The player who had the bounty set on them |
+| amount           | Number | The bounty amount                         |
+
+## on\_shot\_at
+
+| Return Arguments | Type    | Description                     |
+| ---------------- | ------- | ------------------------------- |
+| player           | Player  | The player who shot you         |
+| position         | Vector3 | The position where you were hit |
+
+## on\_rpg\_fired
+
+| Return Arguments | Type     | Description                                                                |
+| ---------------- | -------- | -------------------------------------------------------------------------- |
+| rocket           | Instance | The rocket's "Launcher" part                                               |
+| position         | Vector3  | 1000 studs in the direction of the RPG (after 1000 studs, RPG's disappear) |
+
+{% hint style="info" %}
+You must raycast yourself if you'd like the ending position of the RPG.
+{% endhint %}
+
+## on\_stomp
+
+<table><thead><tr><th width="249">Return Arguments</th></tr></thead><tbody><tr><td>None</td></tr></tbody></table>
+
+## on\_vehicle\_sat\_in
+
+| Return Arguments | Type        | Description                                                                                       |
+| ---------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| vehicle          | Part or nil | The vehicle (in workspace.Vehicles) that the local player sat in; returns nil if they get off one |
+
+
+# Functions
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_active_ragebot_target(player: Instance (Player))
+</strong></code></pre>
+
+| Argument | Type                     | Description                                            |
+| -------- | ------------------------ | ------------------------------------------------------ |
+| player   | Instance (Player) or nil | The player instance to set the   ragebot targetting to |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_active_ragebot_target()
+</strong></code></pre>
+
+| Return Argument | Type                     | Description                               |
+| --------------- | ------------------------ | ----------------------------------------- |
+| player          | Instance (Player) or nil | The ragebot's current target (can be nil) |
+
+```lua
+juju.get_ragebot_aim_position()
+```
+
+| Return Argument | Type           | Description                                     |
+| --------------- | -------------- | ----------------------------------------------- |
+| position        | Vector3 or nil | The ragebot's current aim position (can be nil) |
+
+```lua
+juju.set_ragebot_aim_position(aim: Vector3)
+```
+
+| Argument | Type    | Description                                                                                                                                                        |
+| -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| aim      | Vector3 | The position the ragebot will shoot at next Heartbeat. Connect this in a heartbeat to constantly set it, as this is overridden the frame after it's set otherwise. |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_legitbot_target(player: Instance (Player))
+</strong></code></pre>
+
+| Argument | Type                     | Description                                             |
+| -------- | ------------------------ | ------------------------------------------------------- |
+| player   | Instance (Player) or nil | The player instance to set the   legitbot targetting to |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_legitbot_target()
+</strong></code></pre>
+
+| Return Argument | Type                     | Description                                |
+| --------------- | ------------------------ | ------------------------------------------ |
+| player          | Instance (Player) or nil | The legitbot's current target (can be nil) |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_server_cframe()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>CFrame</td><td>The local player's server root CFrame</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_client_cframe()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>CFrame</td><td>The local player's client root CFrame</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_client_cframe(cframe: CFrame)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>N/A</td><td>N/A</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.set_server_cframe(cframe: CFrame)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>N/A</td><td>N/A</td></tr></tbody></table>
+
+{% hint style="info" %}
+Setting these outside of a Heartbeat loop may cause unwanted and or unpredictable results.
+{% endhint %}
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.is_purchasing()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Boolean</td><td>Whether or not the local player is purchasing an item (auto armor, via the menu, etc)</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.is_in_void()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Boolean</td><td>Whether or not the local player is currently in void hide</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.is_auto_stomping()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Boolean</td><td>Whether or not the local player is currently auto stomping</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_ping()
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Return Type</th><th>Description</th></tr></thead><tbody><tr><td>Number</td><td>The players ping as a number (example: 50)</td></tr></tbody></table>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.purchase_item(item: String, amount: Number or nil)
+</strong></code></pre>
+
+<table><thead><tr><th width="354">Argument</th><th>Description</th></tr></thead><tbody><tr><td>item</td><td>This must match an items name from the menu's shop tab. When purchasing ammo, do so like this: purchase_item("rifle ammo", 2). This will purchase 2 things of rifle ammo.</td></tr><tr><td>amount</td><td>The amount of the item to buy, will have unpredictable results when used with buying things other than ammo. It is recommended to leave this blank if you are not purchasing ammo essentially.</td></tr></tbody></table>
+
+```lua
+juju.is_player_invulnerable(player: Instance (Player))
+```
+
+| Return Argument | Type    | Description                                                         |
+| --------------- | ------- | ------------------------------------------------------------------- |
+| invulnerable    | Boolean | Whether or not the player can be damaged (does not include knocked) |
+
+```lua
+juju.is_player_knocked(player: Instance (Player))
+```
+
+| Return Argument | Type    | Description                          |
+| --------------- | ------- | ------------------------------------ |
+| knocked         | Boolean | Whether or not the player is knocked |
+
+```lua
+juju.is_player_dead(player: Instance (Player))
+```
+
+| Return Argument | Type    | Description                                          |
+| --------------- | ------- | ---------------------------------------------------- |
+| dead            | Boolean | Whether or not the player is dead (about to respawn) |
+
+```lua
+juju.get_player_crew(player: Instance (Player))
+```
+
+| Return Argument | Type          | Description                                        |
+| --------------- | ------------- | -------------------------------------------------- |
+| crew            | String or nil | The players crew id, nil if they are not in a crew |
+
+```lua
+juju.is_player_invulnerable(player: Instance (Player))
+```
+
+| Return Argument | Type    | Description                                                         |
+| --------------- | ------- | ------------------------------------------------------------------- |
+| invulnerable    | Boolean | Whether or not the player can be damaged (does not include knocked) |
+
+```lua
+juju.reload_gun()
+```
+
+| Return Argument | Type    | Description                                             |
+| --------------- | ------- | ------------------------------------------------------- |
+| true            | Boolean | Whether or not the reload is possible and was attempted |
+
+```lua
+juju.get_silent_aim_position()
+```
+
+| Return Argument | Type           | Description                                  |
+| --------------- | -------------- | -------------------------------------------- |
+| position        | Vector3 or nil | The current silent aim position (can be nil) |
+
+```lua
+juju.set_silent_aim_position(aim: Vector3)
+```
+
+| Argument | Type    | Description                                                                                                                                                              |
+| -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| aim      | Vector3 | The position the silent aim will redirect to next Heartbeat. Connect this in a heartbeat to constantly set it, as this is overridden the frame after it's set otherwise. |
+
+```lua
+juju.set_aim_assist_position(aim: Vector3)
+```
+
+| Argument | Type    | Description                                                                                                                                                                     |
+| -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| aim      | Vector3 | The position the aim assist will aim towards on the next Heartbeat. Connect this in a heartbeat to constantly set it, as this is overridden the frame after it's set otherwise. |
+
+```lua
+juju.add_ragebot_target(player: Instance (Player))
+```
+
+| Argument | Type              | Description                |
+| -------- | ----------------- | -------------------------- |
+| player   | Instance (Player) | The player you wish to add |
+
+```lua
+juju.remove_ragebot_target(player: Instance (Player))
+```
+
+| Argument | Type              | Description                               |
+| -------- | ----------------- | ----------------------------------------- |
+| player   | Instance (Player) | The player you wish to remove as a target |
+
+```lua
+juju.is_ragebot_target(player: Instance (Player))
+```
+
+| Return Argument | Type    |
+| --------------- | ------- |
+| is a target     | Boolean |
+
+```lua
+juju.get_ragebot_targets()
+```
+
+| Return Argument | Type  | Description                                     |
+| --------------- | ----- | ----------------------------------------------- |
+| target list     | Table | The list of ragebot targets as Player instances |
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.get_backtrack_position(player: Instance (Player))
+</strong></code></pre>
+
+| Argument | Type              | Description                                            |
+| -------- | ----------------- | ------------------------------------------------------ |
+| player   | Instance (Player) | The player you wish to get the backtrack position's of |
+
+<pre class="language-lua"><code class="lang-lua">for part, cframe in juju.get_backtrack_position(game.Players.Juju) do
+    -- Returns a table where every key is the backtrack model part and the key is the part's backtracked position
+<strong>    print(part, cframe) -- RightUpperLeg, CFrame.new(x,x,x), and so on
+</strong>end
+</code></pre>
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.add_control_command(name: String, callback: Function)
+</strong></code></pre>
+
+| Argument | Type     | Description                                                              |
+| -------- | -------- | ------------------------------------------------------------------------ |
+| name     | String   | The commands name, using this in chat will call your command (ex: !test) |
+| callback | Function | The function that is ran when your command is called                     |
+
+```lua
+juju.add_control_command("print", function(player_instance, args)
+    print("control command received from " .. controller.Name .. ": " .. args[1])
+end)
+
+-- args is a table of the spaced words following the command in chat, for example:
+-- "!print hi bro" makes args {"hi", "bro"}
+```
+
+<pre class="language-lua"><code class="lang-lua"><strong>juju.remove_control_command(name: String)
+</strong></code></pre>
+
+| Argument | Type   | Description                                                                                              |
+| -------- | ------ | -------------------------------------------------------------------------------------------------------- |
+| name     | String | The commands name you wish to remove. The command must have been made by the addon calling the function. |
+
+
+

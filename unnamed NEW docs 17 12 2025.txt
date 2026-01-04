@@ -1,0 +1,872 @@
+# welcome
+
+you can find the lua folder at workspace\unnamed\lua.
+
+## IMPORTANT PAGES
+
+* ## [api](https://ue0-1.gitbook.io/ue-docs/api)
+
+# utility
+
+- [notify](/ue-docs/api/utility/notify.md)
+- [on\_event](/ue-docs/api/utility/on_event.md): everything you need to know to use events.
+- [unload](/ue-docs/api/utility/on_event/unload.md): the unload event will fire whenever the lua gets unloaded, anything that isnt unloaded automatically will need to be unloaded here
+- [target\_changed](/ue-docs/api/utility/on_event/target_changed.md)
+- [player\_got\_shot](/ue-docs/api/utility/on_event/player_got_shot.md): whenever a player got damaged by a gun
+- [localplayer\_died](/ue-docs/api/utility/on_event/localplayer_died.md)
+- [localplayer\_spawned](/ue-docs/api/utility/on_event/localplayer_spawned.md)
+- [localplayer\_hit\_player](/ue-docs/api/utility/on_event/localplayer_hit_player.md)
+- [localplayer\_rode\_vehicle](/ue-docs/api/utility/on_event/localplayer_rode_vehicle.md)
+- [get\_ui\_object](/ue-docs/api/utility/get_ui_object.md)
+- [add\_connection](/ue-docs/api/utility/add_connection.md)
+- [set/get\_lua\_name](/ue-docs/api/utility/set-get_lua_name.md): get\_lua\_name, set\_lua\_name
+- [override\_key\_state](/ue-docs/api/utility/override_key_state.md)
+
+# notify
+
+```lua
+function api:notify(message: string, lifetime: number?): nil
+```
+
+sends a notification with the message you input, lifetime is optional.
+
+## example:
+
+```lua
+api:notify("hello");
+api:notify("hello", 10);
+```
+
+
+# on\_event
+
+```lua
+function api:on_event(name: string, callback: ()->nil): RBXScriptConnection?
+```
+
+## example:
+
+```lua
+local connection = api:on_event("unload", function()
+    -- whatever needs to happen on unload
+end);
+task.wait(10);
+connection:Disconnect();
+```
+
+if you have any questions about the connection it returns this is the documentation:
+
+<https://create.roblox.com/docs/reference/engine/datatypes/RBXScriptConnection>
+
+
+# unload
+
+## example:
+
+```lua
+api:on_event("unload", function()
+    -- whatever you need to do on unload
+end);
+```
+
+
+# target\_changed
+
+target\_changed will fire with either the new target or nothing, which means you have no target.
+
+## example:
+
+```lua
+api:on_event("target_changed", function(target)
+    print("new target:", target);
+end);
+```
+
+
+# player\_got\_shot
+
+this event will fire with:
+
+1. the name of the player who got shot: string
+2. the name of the player who shot them: string
+3. which part you got hit in: BasePart
+4. the name of the tool that was used to shoot you: string
+5. the origin of the bullet: Vector3
+6. the hit position of the bullet: Vector3
+
+## example:
+
+```lua
+api:on_event("player_got_shot", function(player, target, part, tool, origin, position)
+    
+    -- create enemy bullet tracers, void hide on hit, or whatever you want to do
+    warn(target, "hit", player, "in the", part, "using", tool);
+end);
+```
+
+if the localplayer hits someone this event will not fire, look into "localplayer\_hit\_player"
+
+
+# localplayer\_died
+
+the event has no arguments passed in.
+
+## example:
+
+```lua
+api:on_event("localplayer_died", function()
+    -- whatever needs to happen whenever your player dies
+end);
+```
+
+
+# localplayer\_spawned
+
+whenever your localplayer spawns, this event will fire with the character as the first argument.
+
+## example:
+
+```lua
+api:on_event("localplayer_spawned", function(character)
+    -- whatever you need to do whenever you spawn
+end);
+```
+
+
+# localplayer\_hit\_player
+
+this event will fire with&#x20;
+
+1. the player name: string
+2. which part you hit: BasePart
+3. the damage you did: number
+4. the name of the weapon: string
+5. the origin of the bullet: Vector3
+6. the hit position of the bullet: Vector3
+
+## example:
+
+```lua
+api:on_event("localplayer_hit_player", function(player, part, damage, weapon, origin, position)
+    -- whatever you want to do
+end);
+```
+
+
+
+# localplayer\_rode\_vehicle
+
+this event will fire whenever you get on/off a vehicle, the only argument passed in will either be the vehicle, or nothing.
+
+## example:
+
+```lua
+api:on_event("localplayer_rode_vehicle", function(vehicle)
+    print("vehicle:", vehicle); -- vehicle can be nil, which means they got off the vehicle
+end);
+```
+
+
+
+# get\_ui\_object
+
+```lua
+function api:get_ui_object(flag: string): table?
+```
+
+this will give you the object associated with the flag that you passed in, allowing you to change values, and modify it however you would like.
+
+## example:
+
+```lua
+-- you can get flags from right clicking the object in the menu
+local object = api:get_ui_object("silent_toggle");
+object:SetValue(true); -- sets the toggles value to true.
+```
+
+
+# add\_connection
+
+```lua
+function api:add_connection(connection: RBXScriptConnection): RBXScriptConnection
+```
+
+this can be used so your script properly unloads, any connections not passed into this will not be automatically disabled on unload
+
+## example:
+
+```lua
+local connection = api:add_connection(workspace.ChildAdded:Connect(print));
+task.wait(1);
+connection:Disconnect();
+```
+
+
+# set/get\_lua\_name
+
+```lua
+function api:set_lua_name(name: string): nil
+function api:get_lua_name(): string
+```
+
+the lua name should be something static, as it will be used to store configs, assuming you dont set a name the file will be used instead as the name.
+
+## example:
+
+```lua
+api:set_lua_name("my name"); -- do not use emojis or special characters.
+print(api:get_lua_name()); -- "my name"
+```
+
+
+# override\_key\_state
+
+```lua
+function api:override_key_state(key: string | table, override: boolean): nil
+```
+
+this can be used if you want to force enable a certain keybind, the key can be the flag of the keybind or the actual keybind object.
+
+## example:
+
+```lua
+api:override_key_state("silent_keybind", true); -- forces the keybind to be active
+api:override_key_state(api:get_ui_object("silent_keybind"), true);
+-- you can also call OverrideState directly on the keypicker to get the same result
+api:get_ui_object("silent_keybind"):OverrideState(true);
+-- all do the same thing
+```
+
+
+# ragebot
+
+- [is\_ragebot](/ue-docs/api/ragebot/is_ragebot.md)
+- [set\_ragebot](/ue-docs/api/ragebot/set_ragebot.md)
+- [get\_ragebot\_status](/ue-docs/api/ragebot/get_ragebot_status.md): this returns what the ragebot is currently doing, and data that it may be using for it
+- [ragebot\_strafe\_override](/ue-docs/api/ragebot/ragebot_strafe_override.md)
+
+
+# is\_ragebot
+
+```lua
+function api:is_ragebot(): boolean
+```
+
+returns true if you are ragebotting.
+
+
+# set\_ragebot
+
+```lua
+function api:set_ragebot(enabled: boolean)
+```
+
+this will enable ragebot, ignoring the toggle and keybind state. this is a override, so passing in false will not override the toggle and keybind.
+
+## example:
+
+```lua
+api:set_ragebot(true); -- forces ragebot to be enabled
+task.wait(3);
+api:set_ragebot(false); 
+-- ^ stops ragebot from being forced, but if the key and toggle is active,
+-- it will not disable ragebot
+```
+
+
+# get\_ragebot\_status
+
+```lua
+function api:get_ragebot_status(): (string, any?)
+```
+
+all of the statuses and data it can return are:
+
+* inactive (ragebot is off): no data returned
+* buying: data is the name of the item its attempting to buy
+* hiding: data is the player who we are hiding from
+* stomping: data is the lower torso of the target we are stomping
+* killing: data is the part we are attempting to shoot at
+* reloading: no data returned
+* no target: no data returned
+
+## example:
+
+```lua
+while (task.wait()) do
+    local status, data = api:get_ragebot_status();
+    if (status == "buying") then
+        warn("buying:", data); -- the name of the item we are attempting to buy.
+    end;
+end;
+```
+
+
+# ragebot\_strafe\_override
+
+{% code fullWidth="false" %}
+
+```lua
+function api:ragebot_strafe_override(callback: () -> CFrame?): nil
+```
+
+{% endcode %}
+
+you must either return nil, or a cframe. returning anything else will be ignored.
+
+assuming you did return nil it will go onto the next callback and so on.
+
+## unsafe will be true if any of these are happening:
+
+* attempting to stay out of void&#x20;
+* attempting to void spam
+
+## example:
+
+```lua
+api:ragebot_strafe_override(function(position, unsafe, part)
+    return not unsafe and CFrame.new(position + Vector3.yAxis * 100);
+end);
+-- assuming the ragebot isnt trying to do something (unsafe is true)
+-- will override the strafe cframe to the targets position + 100 on the y.
+```
+
+## example with shoot position overriding:
+
+```lua
+api:ragebot_strafe_override(function(position, unsafe, part)
+    if (unsafe) then
+        return;
+    end;
+    local new_position = part.Position;
+    return CFrame.new(new_position), new_position;
+end);
+-- returning a second argument will force the ragebot to shoot at that position
+-- the position returned HAS to be visible to the cframe you return.
+```
+
+the callbacks will only get called if ragebot is enabled and its attempting to strafe.
+
+**the returned cframe has to be visible to the position if you want it to validate.**
+
+
+# desync
+
+- [set\_fake](/ue-docs/api/desync/set_fake.md)
+- [can\_desync](/ue-docs/api/desync/can_desync.md)
+- [get\_client\_cframe](/ue-docs/api/desync/get_client_cframe.md)
+- [set\_desync\_cframe](/ue-docs/api/desync/set_desync_cframe.md)
+- [get\_desync\_cframe](/ue-docs/api/desync/get_desync_cframe.md)
+- [add\_desync\_callback](/ue-docs/api/desync/add_desync_callback.md)
+
+
+
+# set\_fake
+
+```lua
+function api:set_fake(override: boolean, cframe: CFrame?, refresh: boolean?): nil
+```
+
+**override** if false does **NOT** disable fake position assuming the keybind and toggle are both active.
+
+if **cframe** is passed in, then you will be faked there instead of in the void/where you were.
+
+if **refresh** is true, then it will refresh the fake position to a new position.
+
+## example:
+
+```lua
+api:set_fake(true);
+-- enables fake position
+
+api:set_fake(true, CFrame.new(0, 1000, 0));
+-- enables fake position and attempts to put you at 0, 1000, 0
+-- if fake position was already enabled, it will NOT put you at 0, 1000, 0
+-- you need to refresh.
+
+api:set_fake(true, CFrame.new(0, 1000, 0), true);
+-- enables fake position and refreshes it which guarantees you being at 0, 1000, 0.
+
+api:set_fake(false); -- disables the override.
+```
+
+
+# can\_desync
+
+```lua
+function api:can_desync(): boolean
+```
+
+if the boolean it returns is false, that means the script is currently desyncing somewhere important and cant teleport elsewhere until its done.
+
+## example:
+
+```lua
+if (api:can_desync()) then
+    api:buy_item("[LMG");
+end;
+```
+
+
+
+# get\_client\_cframe
+
+```lua
+function api:get_client_cframe(): CFrame
+```
+
+returns the cframe where you are on the client assuming you are desyncing, otherwise returns nil.
+
+
+# set\_desync\_cframe
+
+```lua
+function api:set_desync_cframe(point: CFrame): nil
+```
+
+## example:
+
+```lua
+local runservice    = game:GetService("RunService");
+
+runservice.Heartbeat:Connect(function()
+    if (math.random(1, 100) > 50) then
+        api:set_desync_cframe(CFrame.new(0, 1000, 0));
+    end;
+end);
+-- this will set you to 0, 1000, 0 randomly
+```
+
+## improper usage:
+
+```lua
+api:set_desync_cframe(CFrame.new(0, 1000, 0));
+-- set_desync_cframe does not constantly set you there
+-- it will only set you there once. you will need to set it each frame
+```
+
+
+# get\_desync\_cframe
+
+```lua
+function api:get_desync_cframe(): CFrame
+```
+
+returns the cframe where you are on the server assuming you are desyncing, otherwise returns nil.
+
+
+# add\_desync\_callback
+
+```lua
+function api:add_desync_callback(priority: number, callback: ()->CFrame?): nil
+```
+
+this allows you to make your own forms of desync, the priority can either be 1 or 2.
+
+* one will force you no matter what to desync to the point.
+* two will desync to the point assuming it doesnt have something with higher priority to do.
+
+you must either return nil, or a cframe. returning anything else will be ignored.
+
+assuming you did return nil it will go onto the next callback and so on.
+
+if you dont want a callback look into "set\_desync\_cframe"
+
+## example:
+
+```lua
+api:add_desync_callback(2, function()
+    return math.random(1, 100) > 50 and CFrame.new(0, 1000, 0) or nil;
+end);
+-- a chance of being teleported to 0, 1000, 0
+```
+
+the callbacks will not get called if ragebot is enabled.
+
+
+# cache
+
+- [get\_tool\_cache](/ue-docs/api/cache/get_tool_cache.md)
+- [get\_tool](/ue-docs/api/cache/get_tool_cache/get_tool.md)
+- [get\_data\_cache](/ue-docs/api/cache/get_data_cache.md)
+- [get\_status\_cache](/ue-docs/api/cache/get_status_cache.md)
+- [get\_target\_cache](/ue-docs/api/cache/get_target_cache.md)
+- [get\_target](/ue-docs/api/cache/get_target_cache/get_target.md)
+- [get\_character\_cache](/ue-docs/api/cache/get_character_cache.md)
+
+
+# get\_tool\_cache
+
+```lua
+function api:get_tool_cache(): table
+```
+
+returns a table with info about the localplayers held tool.
+
+* instance: the actual tool
+* offset: the offset from the handle where bullets come from
+* handle: the tools handle
+* ammo: the tools current ammo
+* ignores\_spawn: if the tool ignores spawn checks like rifle
+* gun: if the current tool is a gun
+* shotgun: if the current tool is a shotgun
+* max\_ammo: the tools max ammo
+* automatic: if the tool is fully automatic
+* client: if the tool is handled on the client, for example the RPG would be false
+
+## example:
+
+```lua
+local cache = api:get_tool_cache();
+-- cache updates, so you only need to get it once.
+while (task.wait()) do
+    if (cache.gun) then
+        print(cache.instance, "has", cache.ammo, "ammo left");
+    end;
+end;
+```
+
+
+# get\_tool
+
+```lua
+function api:get_tool(): Tool?
+```
+
+returns the localplayers current tool or nil.
+
+
+# get\_data\_cache
+
+```lua
+function api:get_data_cache(player: Player): table?
+```
+
+this is useful for seeing the bounty, money, or other types of data for the character.
+
+## this table includes:
+
+* Crew: string
+* Wanted: number
+* Currency: number
+* MuscleInformation: number (how big/skinny you are)
+
+there are more, but these are the important ones.
+
+## example:
+
+```lua
+local cache = api:get_data_cache(game:GetService("Players").LocalPlayer);
+warn(cache.Currency); -- the players current money
+```
+
+
+# get\_status\_cache
+
+```lua
+function api:get_status_cache(player: Player): table?
+```
+
+this is useful for seeing the current status of a player, such as if they have been stomped, if they reset, or if they are K.Oed
+
+## the table includes:
+
+* MousePos: Vector3
+* FireArmor: number
+* Armor: number
+* Dead: boolean
+* Defense: number
+* Anonymous: boolean (wearing a mask)
+* Reload: boolean
+* K.O: boolean (if you are knocked)
+* SDeath: boolean (if they are stomped)
+* Grabbed: boolean (if they are carried)
+
+there are more but these are the useful ones
+
+## example:
+
+```lua
+local cache = api:get_status_cache(game:GetService("Players").LocalPlayer);
+warn(cache["K.O"]); -- if the player is currently knocked
+```
+
+
+# get\_target\_cache
+
+```lua
+function api:get_target_cache(type: string): table
+```
+
+this returns a table with info of the type of target that you passed in.&#x20;
+
+there are three different types you can pass in:
+
+* ragebot
+* aimbot
+* silent
+
+there are two different things in the table
+
+* part
+* player
+
+## example:
+
+```lua
+local cache = api:get_target_cache("ragebot");
+-- ragebot, aimbot, silent
+while (task.wait()) do
+    print(cache.player); -- updates, you only need to get the cache once.
+end;
+```
+
+
+# get\_target
+
+```lua
+function api:get_target(type: string): Player?
+```
+
+returns the targets player or nil assuming you dont have a target.
+
+## example:
+
+```lua
+local target = api:get_target("ragebot");
+-- do whatever you want to do with the targets player
+```
+
+
+# get\_character\_cache
+
+```lua
+function api:get_character_cache(player: Player): table?
+```
+
+this can be used instead of doing checks to see if the character exists and the parts, and it is overall more optimized aswell.
+
+## example:
+
+```lua
+local cache = api:get_character_cache(game:GetService("Players").LocalPlayer);
+warn(cache.Head);
+-- points to the characters current head, or nil if the character doesnt have a head.
+```
+
+# player
+
+- [is\_crew/is\_team](/ue-docs/api/player/is_crew-is_team.md): whether a player is another players teammate
+
+
+# is\_crew/is\_team
+
+```lua
+function api:is_crew(player: Player, target: Player): boolean
+```
+
+## example:
+
+```lua
+local team = api:is_crew(player, other_player);
+warn(team); -- true/false depending on if they are in the same crew
+```
+
+
+# local
+
+- [get\_current\_vehicle](/ue-docs/api/local/get_current_vehicle.md)
+- [buy\_vehicle](/ue-docs/api/local/buy_vehicle.md)
+- [force\_shoot](/ue-docs/api/local/force_shoot.md)
+- [buy\_item](/ue-docs/api/local/buy_item.md)
+- [teleport](/ue-docs/api/local/teleport.md)
+- [chat](/ue-docs/api/local/chat.md)
+
+
+# get\_current\_vehicle
+
+```lua
+function api:get_current_vehicle() :Instance?
+```
+
+returns a vehicle that the localplayer is currently driving or nil if there is no vehicle.
+
+
+# buy\_vehicle
+
+```lua
+function api:buy_vehicle(cframe: CFrame?): nil
+```
+
+will attempt to buy/find a vehicle and put the localplayer in it
+
+## example:
+
+```lua
+repeat task.wait(); until api:can_desync(); -- buy_vehicle with do nothing if you cant desync
+api:buy_vehicle(CFrame.new(0, 1000, 0)); -- buys a vehicle and puts it at 0, 1000, 0 with you in it.
+api:buy_vehicle(); -- buys a vehicle and leaves it where it was bought with you in it.
+```
+
+
+# force\_shoot
+
+```lua
+function api:force_shoot(handle: Part, part: Part, origin: Vector3, position: Vector3, visualize: boolean): nil
+```
+
+this will attempt to shoot someone with the guns handle that you passed in.
+
+## example:
+
+```lua
+local players        = game:GetService("Players");
+
+local localplayer    = players.LocalPlayer;
+local character      = localplayer.Character;
+local tool           = character:FindFirstChildOfClass("Tool");
+
+local primarypart    = character.PrimaryPart;
+
+local part = players["username"].Character.Head;
+
+api:force_shoot(tool.Handle, part, primarypart.Position, part.Position, true);
+-- assuming you are within 200 studs of the target,
+-- and origin is visible to the target position,
+-- then it will hit the passed in part
+```
+
+* origin **HAS** to be visible to the position passed in
+* if the origin is more than 200 studs away from the position it will invalid
+* **visualize** will NOT create a tracer, assuming it deals damage to a player, hit effects and notifications will run, if visualize is false then it will not make the effects
+
+
+# buy\_item
+
+```lua
+function api:buy_item(item: string, ammo: boolean, equipped: boolean): nil
+```
+
+item does not have to be the exact name of the item you are trying to buy, it will find the closest match.
+
+if **ammo** is true then it will only look through ammo offers.
+
+if **equipped** is true then it wont unequip your current tools when it attempts to buy something.
+
+## example:
+
+```lua
+api:buy_item("[LMG"); -- buys a lmg
+for i = 1, 5 do -- buys ammo for the lmg 5 times
+    repeat task.wait() until api:can_desync();
+    api:buy_item("[LMG", true);
+end;
+
+api:buy_item("[High-Medium Armor]", false, true);
+-- buys armor without unequipping tools
+```
+
+
+# teleport
+
+```lua
+function api:teleport(cframe: CFrame): nil
+```
+
+teleports the localplayer or current vehicle to the cframe that you passed in, this should be used instead of manually teleporting, this method yields.
+
+## example:
+
+```lua
+api:teleport(CFrame.new(0, 10, 0)); -- teleports you to 0, 10, 0
+```
+
+
+# chat
+
+```lua
+function api:chat(message: string): nil
+```
+
+## example:
+
+```lua
+api:chat("hello"); -- sends "hello" in chat
+```
+
+
+# misc
+
+- [on\_command](/ue-docs/api/misc/on_command.md): everything to do with chat commands
+- [redeem\_codes](/ue-docs/api/misc/redeem_codes.md)
+
+
+
+# on\_command
+
+```lua
+function api:on_command(command: string, callback: ()->nil): RBXScriptConnection
+```
+
+on\_command will fire with who said the command, and the arguments passed in
+
+## example:
+
+```lua
+api:on_command("!command", function(player, ...)
+    print(player, ...); -- player, "1", "2", "3"
+end);
+-- "!command 1 2 3"
+```
+
+the command listener or first argument can be whatever you want it to be, the listener is case sensitive.
+
+
+# redeem\_codes
+
+```lua
+function api:redeem_codes(): nil
+```
+
+calling this will attempt to redeem all codes that the localplayer hasnt redeemed already.
+
+
+# UI
+
+[linoria example](https://raw.githubusercontent.com/smi9/LinoriaLib/refs/heads/main/Example.lua)&#x20;
+
+## example:
+
+```lua
+local tabs = {
+    lua = api:AddTab("mytab");
+};
+
+do
+    local groupbox = tabs.lua:AddLeftGroupbox("my groupbox");
+    groupbox:AddToggle("my_toggle", {
+        Text = "toggle", Default = false;
+    });
+end;
+```
+
+## want to add onto a already created tab/groupbox?
+
+{% code fullWidth="false" %}
+
+```lua
+api:AddTab("mytab"):AddLeftGroupbox("mygroupbox"); -- works for tabboxes aswell.
+-- the above tab and groupbox are not referenced, you can get them like this
+local tab = api:GetTab("mytab");
+local groupbox = tab:GetGroupbox("mygroupbox");
+groupbox:AddToggle("my_toggle", {
+        Text = "we added onto a groupbox!!", Default = false;
+});
+```
+
+{% endcode %}
+
+
+use these 2 api:set_lua_name("testaddon")  and api:on_event("unload", function()
+    api:notify("unloaded", 2)
+end) so it doesnt error it needs to be api then : and then the name in most cases its with _ if u dont use the _ its gonna error fix that and make me a script for
